@@ -77,6 +77,14 @@ jobs:
           build_all proxy_all.txt "MTProto RU+EU" \
             verified/proxy_ru_verified.txt verified/proxy_eu_verified.txt
 
+      # --- НАЧАЛО НОВОГО БЛОКА ---
+      - name: Send proxies to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python send_to_telegram.py
+      # --- КОНЕЦ НОВОГО БЛОКА ---
+
       - name: Statistics & Outputs
         id: stats
         run: |
