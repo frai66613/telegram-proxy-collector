@@ -1,65 +1,64 @@
-import json
 import os
 import time
-import requests
+import urllib.request
+import json
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
-PROXY_FILE = "verified/proxy_all_verified.json"
-MAX_PROXIES_TO_SEND = 15  # Ограничение, чтобы не заспамить чат
+
+if not TOKEN or not CHAT_ID:
+    print("❌ Ошибка: Не заданы TELEGRAM_BOT_TOKEN или TELEGRAM_CHAT_ID")
+    exit(1)
 
 def send_message(text):
-    if not TOKEN or not CHAT_ID:
-        print("Ошибка: не заданы TELEGRAM_BOT_TOKEN или TELEGRAM_CHAT_ID")
-        return False
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
-    payload = {"chat_id": CHAT_ID, "text": text, "disable_web_page_preview": True}
+    data = json.dumps({"chat_id": CHAT_ID, "text": text, "disable_web_page_preview": True}).encode('utf-8')
+    req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
     try:
-        resp = requests.post(url, json=payload, timeout=15)
-        resp.raise_for_status()
-        return True
+        with urllib.request.urlopen(req) as response:
+            return True
     except Exception as e:
-        print(f"Ошибка отправки: {e}")
+        print(f"❌ Ошибка отправки: {e}")
+        if hasattr(e, 'read'):
+            print(f"Детали: {e.read().decode('utf-8')}")
         return False
+
+def get_proxies_from_file(filename, limit=10):
+    if not os.path.exists(filename):
+        print(f"⚠️ Файл {filename} не найден.")
+        return []
+    with open(filename, 'r', encoding='utf-8') as f:
+        lines = [line.strip() for line in f if line.strip().startswith('tg://')]
+    return lines[:limit]
 
 def main():
-    if not os.path.exists(PROXY_FILE):
-        print(f"Файл {PROXY_FILE} не найден, отправка отменена.")
+    print("🤖 Начинаем отправку прокси в Telegram...")
+    
+    # Берем по 10 прокси из каждого файла
+    mt_proxies = get_proxies_from_file("proxy_all_mtproto.txt", limit=10)
+    socks_proxies = get_proxies_from_file("socks5.txt", limit=10)
+    
+    all_to_send = mt_proxies + socks_proxies
+    if not all_to_send:
+        print("❌ Не найдено ни одной ссылки tg:// в файлах.")
         return
 
-    with open(PROXY_FILE, "r", encoding="utf-8") as f:
-        proxies = json.load(f)
-
-    if not proxies:
-        print("Список прокси пуст.")
-        return
-
-    # Берем первые N прокси (можно отфильтровать по региону/типу при желании)
-    selected = proxies[:MAX_PROXIES_TO_SEND]
-
-    header = f"📡 Свежие прокси ({len(selected)} из {len(proxies)}):\n\n"
-    if not send_message(header.strip()):
-        return
+    header = f"📡 Свежие прокси от GitHub Actions\n\nВ этом сообщении: {len(mt_proxies)} MTProto и {len(socks_proxies)} SOCKS5."
+    send_message(header)
+    time.sleep(1)
 
     sent = 0
-    for p in selected:
-        link = p.get("link")
-        if not link:
-            host = p.get("host")
-            port = p.get("port")
-            secret = p.get("secret")
-            if host and port and secret:
-                link = f"https://t.me/proxy?server={host}&port={port}&secret={secret}"
-        if not link:
-            continue
-
-        text = f"🔗 {link}\n🌍 Регион: {p.get('region', '?')} | Пинг: {p.get('ping', '?')} мс"
+    for link in all_to_send:
+        text = f"🔗 {link}"
         if send_message(text):
             sent += 1
-        time.sleep(0.5)  # пауза, чтобы не превысить лимиты Telegram
+        time.sleep(0.5)
 
-    print(f"Успешно отправлено {sent} прокси.")
-    send_message(f"✅ Отправка завершена. Доставлено: {sent}.")
+    if sent > 0:
+        send_message(f"✅ Отправка завершена. Доставлено: {sent} шт.")
+        print(f"✅ Успешно отправлено {sent} сообщений.")
+    else:
+        print("❌ Ни одно сообщение не было отправлено.")
 
 if __name__ == "__main__":
     main()
